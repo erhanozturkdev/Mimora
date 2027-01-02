@@ -1,0 +1,31 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "mimora",
+  "version-string": "0.1.0",
+  "builtin-baseline": "d07e37a8b507a250a09696253b41e1a82df0240e",
+  "dependencies": [
+    "gtest",
+    "miniaudio",
+    {
+      "name": "opencv4",
+      "default-features": false,
+      "features": [
+        "thread",
+        "intrinsics",
+        {
+          "name": "dshow",
+          "platform": "windows"
+        }
+      ]
+    },
+    {
+      "name": "qtbase",
+      "default-features": false,
+      "features": [
+        "widgets",
+        "windeployqt"
+      ],
+      "platform": "windows"
+    }
+  ]
+}

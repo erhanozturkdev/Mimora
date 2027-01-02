@@ -1,0 +1,12 @@
+/build/
+/vcpkg_installed/
+CMakeUserPresets.json
+.vs/
+.vscode/
+*.wav
+*.onnx
+*.pth
+__pycache__/
+!/tests/data/*.onnx
+!/assets/face/*.onnx
+!/library/*.onnx

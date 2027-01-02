@@ -1,0 +1,83 @@
+name: Windows
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      VCPKG_DISABLE_METRICS: 1
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}\vcpkg-cache,readwrite
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Prepare vcpkg
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
+          "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+
+      # Qt is built from source the first time; later runs reuse it.
+      - name: Restore built libraries
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: vcpkg-cache
+          key: vcpkg-windows-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}
+          restore-keys: vcpkg-windows-
+
+      - name: Configure
+        run: cmake --preset windows
+
+      - name: Save built libraries
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: vcpkg-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Build
+        run: cmake --build --preset windows --parallel
+
+      - name: Test
+        run: ctest --preset windows
+
+      - name: Package
+        shell: pwsh
+        run: |
+          cmake --install build/windows --config Release --prefix dist
+          if ($LASTEXITCODE) { exit 1 }
+          $deploy = Get-ChildItem build/windows/vcpkg_installed -Recurse -Filter windeployqt.exe | Select-Object -First 1
+          & $deploy.FullName --release --no-translations --no-compiler-runtime dist/mimora.exe
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem dist -Recurse -File | Select-Object FullName, Length
+
+      # Proves the packaged window opens without the build tree. Still running is not enough: a missing
+      # DLL can leave an error box open. Qt loads qwindows.dll only once everything else is in place.
+      - name: Start the packaged application
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $app = Start-Process dist/mimora.exe -ArgumentList '--null-audio' -PassThru
+          if ($app.WaitForExit(8000)) { Write-Error "Exited early with code $($app.ExitCode)"; exit 1 }
+          $app.Refresh()
+          $modules = $app.Modules.ModuleName
+          $app.Kill()
+          $modules | Where-Object { $_ -match 'qt|qwindows|opencv|onnx|directml|softcam' }
+          if ($modules -notcontains 'qwindows.dll') { Write-Error 'The window did not open'; exit 1 }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mimora-windows-x64
+          path: dist
+          if-no-files-found: error
